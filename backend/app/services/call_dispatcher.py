@@ -32,6 +32,9 @@ async def run_dispatcher():
             with SessionLocal() as db:
                 due = db.query(CallSchedule).filter(CallSchedule.status == "scheduled", CallSchedule.scheduled_utc <= datetime.utcnow()).all()
                 for sched in due:
+                    db.refresh(sched)
+                    if sched.status != "scheduled":
+                        continue
                     await asyncio.to_thread(dispatch_call, db, sched)
         except Exception:  # noqa: BLE001
             log.exception("call dispatcher failed")
