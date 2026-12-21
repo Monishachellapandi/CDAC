@@ -27,3 +27,19 @@ def test_predictor_learns_from_observations():
 def test_chunking_terminates_when_overlap_equals_size():
     chunks = chunk_pages(["x" * 500], 0, size=100, overlap=100)
     assert chunks and all(len(c["text"]) <= 100 for c in chunks)
+
+
+def test_hybrid_search_prefers_exact_product(tmp_path, monkeypatch):
+    import numpy as np
+    from app.rag import vector_store
+
+    monkeypatch.setattr(vector_store, "agent_dir", lambda _agent_id: tmp_path)
+    chunks = [
+        {"text": "Product: CloudCRM Enterprise. Price: USD 25,000 per year. Support for Pro and Enterprise.", "page": 1},
+        {"text": "Product: CloudCRM Pro. Price: USD 35 per user per month.", "page": 2},
+    ]
+    vectors = np.array([[1.0, 0.0], [0.9, 0.436]], dtype=np.float32)
+    vector_store.save_shard(99, 1, vectors, chunks, "kb.pdf")
+    q = np.array([[1.0, 0.0]], dtype=np.float32)
+    assert vector_store.search(99, q, 1)[0]["page"] == 1
+    assert vector_store.search(99, q, 1, "What does CloudCRM Pro cost?")[0]["page"] == 2
