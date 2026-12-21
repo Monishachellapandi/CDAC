@@ -50,7 +50,7 @@ export default function CreateAgent() {
   }
 
   return (
-    <HeaderCard color="primary" title="Create AI sales agent" subtitle="Configure the agent, add company documents for RAG and set up calling schedules.">
+    <HeaderCard data-tour="create-agent" color="primary" title="Create AI sales agent" subtitle="Configure the agent, add company documents for RAG and set up calling schedules.">
       <Stepper activeStep={step} alternativeLabel sx={{ my: 3 }}>
         {STEPS.map((s) => <Step key={s}><StepLabel>{s}</StepLabel></Step>)}
       </Stepper>

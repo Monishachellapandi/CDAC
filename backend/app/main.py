@@ -8,9 +8,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api import agents, calls, chat, dashboard, documents, jobs, voice
+from .api import agents, calls, chat, dashboard, documents, jobs, lab, voice
 from .config import get_settings
-from .db import init_db
+from .db import SessionLocal, init_db
+from .models import LabRun
 from .scheduler.queue import get_scheduler
 from .services.call_dispatcher import run_dispatcher
 
@@ -22,6 +23,11 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    with SessionLocal() as db:
+        db.query(LabRun).filter(LabRun.status.in_(["queued", "serial", "hpc"])).update(
+            {"status": "failed", "error": "Server restarted during the run"}, synchronize_session=False
+        )
+        db.commit()
     scheduler = get_scheduler()
     await scheduler.start()
     dispatcher = asyncio.create_task(run_dispatcher())
@@ -37,7 +43,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-for r in (agents, documents, jobs, chat, calls, voice, dashboard):
+for r in (agents, documents, jobs, lab, chat, calls, voice, dashboard):
     app.include_router(r.router)
 
 

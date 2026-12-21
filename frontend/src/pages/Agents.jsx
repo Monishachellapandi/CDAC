@@ -13,7 +13,7 @@ export default function Agents() {
   useEffect(() => { api.get('/api/agents').then((r) => setAgents(r.data)) }, [])
 
   return (
-    <Box>
+    <Box data-tour="agents">
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 5 }}>
         <Button variant="contained" startIcon={<AddIcon />} component={RouterLink} to="/agents/new">Create agent</Button>
       </Box>

@@ -70,6 +70,27 @@ class Job(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class LabRun(Base):
+    """HPC Lab experiment: one document processed serially and with MPI + OpenMP."""
+
+    __tablename__ = "lab_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    agent_id: Mapped[int] = mapped_column(Integer)
+    document_id: Mapped[int] = mapped_column(Integer)
+    filename: Mapped[str] = mapped_column(String(255))
+    pages: Mapped[int] = mapped_column(Integer, default=0)
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    ranks: Mapped[int] = mapped_column(Integer, default=2)
+    threads: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|serial|hpc|completed|failed
+    serial: Mapped[dict] = mapped_column(JSON, default=dict)
+    hpc: Mapped[dict] = mapped_column(JSON, default=dict)
+    comparison: Mapped[dict] = mapped_column(JSON, default=dict)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class CallSchedule(Base):
     __tablename__ = "call_schedules"
     id: Mapped[int] = mapped_column(primary_key=True)

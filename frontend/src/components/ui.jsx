@@ -27,9 +27,9 @@ export function StatCard({ color, icon, title, value, footer }) {
   )
 }
 
-export function HeaderCard({ color = 'primary', title, subtitle, action, children }) {
+export function HeaderCard({ color = 'primary', title, subtitle, action, children, ...rest }) {
   return (
-    <Card sx={{ mt: 3 }}>
+    <Card sx={{ mt: 3 }} {...rest}>
       <Box sx={{ mx: 2, mt: -3, px: 2.5, py: 2, borderRadius: 2, background: gradients[color], boxShadow: coloredShadow[color], color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
         <Box>
           <Typography variant="h6" color="inherit">{title}</Typography>

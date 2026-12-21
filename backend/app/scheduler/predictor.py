@@ -1,9 +1,10 @@
 """Workload prediction for knowledge-preparation jobs (scikit-learn).
 
 A RandomForest regressor predicts job runtime from document size, page count,
-allocated MPI ranks / OpenMP threads and queue length. It is bootstrapped with
-a synthetic prior so predictions are available on first start, then retrained
-online from completed jobs (real observations are weighted higher than the prior).
+allocated MPI ranks / OpenMP threads and queue length. It is trained only on
+real measurements: completed queue jobs and HPC Lab runs (reloaded from the
+database at start-up). Until MIN_SAMPLES runs exist it uses the observed
+seconds-per-page rate, or a fixed cold-start rule when nothing has run yet.
 """
 import math
 import threading
@@ -13,69 +14,66 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
 
 FEATURES = ["size_kb", "pages", "ranks", "threads", "queue_length"]
-REAL_WEIGHT = 8.0
-
-
-def _prior(n: int = 400, seed: int = 7):
-    rng = np.random.default_rng(seed)
-    pages = rng.integers(1, 300, n)
-    size_kb = pages * rng.uniform(20, 120, n)
-    ranks = rng.integers(1, 5, n)
-    threads = rng.integers(1, 5, n)
-    queue = rng.integers(0, 10, n)
-    work = 0.25 * pages + 0.0008 * size_kb
-    speedup = (ranks**0.85) * (1 + 0.35 * np.log2(threads))
-    runtime = 3.0 + 1.2 * (ranks - 1) + work / speedup + 0.05 * queue
-    runtime *= rng.normal(1.0, 0.08, n)
-    X = np.column_stack([size_kb, pages, ranks, threads, queue]).astype(float)
-    return X, runtime
+MIN_SAMPLES = 3
 
 
 class WorkloadPredictor:
     def __init__(self):
         self._lock = threading.Lock()
-        self._prior_X, self._prior_y = _prior()
-        self._real_X: list[list[float]] = []
-        self._real_y: list[float] = []
+        self._X: list[list[float]] = []
+        self._y: list[float] = []
         self._model = None
         self.mae_s: float | None = None
-        self._fit()
 
     def _fit(self):
-        X = self._prior_X
-        y = self._prior_y
-        w = np.ones(len(y))
-        if self._real_y:
-            X = np.vstack([X, np.array(self._real_X)])
-            y = np.concatenate([y, np.array(self._real_y)])
-            w = np.concatenate([w, np.full(len(self._real_y), REAL_WEIGHT)])
+        if len(self._y) < MIN_SAMPLES:
+            self._model = None
+            return
+        X, y = np.array(self._X), np.array(self._y)
         model = RandomForestRegressor(n_estimators=80, max_depth=10, random_state=0, n_jobs=1)
-        model.fit(X, y, sample_weight=w)
+        model.fit(X, y)
         self._model = model
-        if len(self._real_y) >= 2:
-            self.mae_s = float(mean_absolute_error(self._real_y, model.predict(np.array(self._real_X))))
+        self.mae_s = float(mean_absolute_error(y, model.predict(X)))
 
     @staticmethod
     def features(size_bytes: int, pages: int, ranks: int, threads: int, queue_length: int) -> list[float]:
         return [size_bytes / 1024, pages, ranks, threads, queue_length]
 
+    def mode(self) -> str:
+        if self._model is not None:
+            return "random-forest"
+        return "per-page-rate" if self._y else "cold-start"
+
     def predict(self, size_bytes: int, pages: int, ranks: int, threads: int, queue_length: int) -> float:
-        x = np.array([self.features(size_bytes, pages, ranks, threads, queue_length)])
+        pages = max(1, pages)
         with self._lock:
-            return max(0.5, float(self._model.predict(x)[0]))
+            if self._model is not None:
+                x = np.array([self.features(size_bytes, pages, ranks, threads, queue_length)])
+                return max(0.5, float(self._model.predict(x)[0]))
+            if self._y:
+                rate = float(np.mean([y / max(1, x[1]) for x, y in zip(self._X, self._y)]))
+                return max(0.5, rate * pages)
+            return 2.0 + 0.4 * pages / max(1, ranks)
+
+    def load(self, rows: list[tuple[int, int, int, int, int, float]]):
+        with self._lock:
+            self._X = [self.features(*r[:5]) for r in rows]
+            self._y = [float(r[5]) for r in rows]
+            self._fit()
 
     def observe(self, size_bytes: int, pages: int, ranks: int, threads: int, queue_length: int, runtime_s: float):
         with self._lock:
-            self._real_X.append(self.features(size_bytes, pages, ranks, threads, queue_length))
-            self._real_y.append(runtime_s)
+            self._X.append(self.features(size_bytes, pages, ranks, threads, queue_length))
+            self._y.append(runtime_s)
             self._fit()
 
     def info(self) -> dict:
         return {
             "model": "RandomForestRegressor",
             "features": FEATURES,
-            "prior_samples": len(self._prior_y),
-            "observed_jobs": len(self._real_y),
+            "mode": self.mode(),
+            "observed_jobs": len(self._y),
+            "min_samples": MIN_SAMPLES,
             "mae_s": None if self.mae_s is None or math.isnan(self.mae_s) else round(self.mae_s, 3),
         }
 

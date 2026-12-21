@@ -17,6 +17,7 @@ export default function Chat() {
 
   return (
     <HeaderCard
+      data-tour="chat"
       color="primary"
       title="Customer conversation"
       subtitle="Test your agent the way customers see it — type, or switch to voice for spoken answers."

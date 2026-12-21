@@ -1,8 +1,7 @@
 """Compare serial vs MPI document preparation time.
 
 Usage (from backend/):
-    python scripts/make_sample_pdf.py --out /tmp/kb.pdf --pages 120
-    python scripts/benchmark.py /tmp/kb.pdf --ranks 1 2 4 --threads 1
+    python scripts/benchmark.py path/to/real_document.pdf --ranks 1 2 4 --threads 1
 """
 import argparse
 import json

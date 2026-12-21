@@ -8,6 +8,7 @@ import Chat from './pages/Chat.jsx'
 import Jobs from './pages/Jobs.jsx'
 import Calls from './pages/Calls.jsx'
 import Widget from './pages/Widget.jsx'
+import HpcLab from './pages/HpcLab.jsx'
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="chat/:agentId" element={<Chat />} />
         <Route path="jobs" element={<Jobs />} />
         <Route path="calls" element={<Calls />} />
+        <Route path="lab" element={<HpcLab />} />
       </Route>
     </Routes>
   )
