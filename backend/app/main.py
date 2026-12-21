@@ -51,5 +51,7 @@ if FRONTEND_DIST.exists():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        file = FRONTEND_DIST / path
-        return FileResponse(file if path and file.is_file() else FRONTEND_DIST / "index.html")
+        file = (FRONTEND_DIST / path).resolve()
+        if path and file.is_relative_to(FRONTEND_DIST.resolve()) and file.is_file():
+            return FileResponse(file)
+        return FileResponse(FRONTEND_DIST / "index.html")
