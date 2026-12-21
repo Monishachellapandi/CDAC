@@ -50,7 +50,7 @@ def fallback_answer(agent: Agent, contexts: list[dict], question: str = "") -> s
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", contexts[0]["text"]) if s.strip()]
     q = vector_store.tokenize(question)
     windows = [" ".join(sentences[i : i + 2]) for i in range(max(1, len(sentences) - 1))]
-    best = max(windows, key=lambda w: len(q & vector_store.tokenize(w))) if q else contexts[0]["text"]
+    best = max(windows, key=lambda w: len(q & vector_store.tokenize(w[:500]))) if q else contexts[0]["text"]
     return f"Here is what I found in {agent.company_name}'s information: {best[:500]}"
 
 
