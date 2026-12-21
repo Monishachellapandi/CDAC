@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Box, Button, IconButton, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Alert, Box, IconButton, LinearProgress, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import DeleteIcon from '@mui/icons-material/Delete'
 import api, { errorMessage } from '../api.js'
@@ -32,12 +32,15 @@ export async function uploadFiles(agentId, files) {
   return api.post(`/api/agents/${agentId}/documents`, form)
 }
 
-export default function DocumentsPanel({ agentId }) {
+export default function DocumentsPanel({ agentId, onChange }) {
   const [docs, setDocs] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const load = useCallback(() => api.get(`/api/agents/${agentId}/documents`).then((r) => setDocs(r.data)), [agentId])
+  const load = useCallback(() => api.get(`/api/agents/${agentId}/documents`).then((r) => {
+    setDocs(r.data)
+    onChange?.(r.data)
+  }), [agentId, onChange])
   useEffect(() => {
     load()
     const t = setInterval(load, 2000)

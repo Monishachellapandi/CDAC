@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Alert, Box, Button, Snackbar, Tab, Tabs } from '@mui/material'
 import api, { errorMessage } from '../api.js'
@@ -16,7 +16,16 @@ export default function AgentDetail() {
   const [error, setError] = useState(state?.problems?.join(' · ') || '')
   const [saved, setSaved] = useState(false)
 
+  const docsKey = useRef('')
+
   useEffect(() => { api.get(`/api/agents/${agentId}`).then((r) => setAgent(r.data)).catch((e) => setError(errorMessage(e))) }, [agentId])
+
+  const refreshVectors = useCallback((docs) => {
+    const key = docs.map((d) => `${d.id}:${d.status}`).join(',')
+    if (key === docsKey.current) return
+    docsKey.current = key
+    api.get(`/api/agents/${agentId}`).then((r) => setAgent((a) => ({ ...a, vectors: r.data.vectors })))
+  }, [agentId])
 
   const save = async () => {
     try {
@@ -60,7 +69,7 @@ export default function AgentDetail() {
           </Box>
         </Box>
       )}
-      {tab === 1 && <DocumentsPanel agentId={agent.id} />}
+      {tab === 1 && <DocumentsPanel agentId={agent.id} onChange={refreshVectors} />}
       {tab === 2 && <SchedulesPanel agentId={agent.id} />}
       <Snackbar open={saved} autoHideDuration={2500} onClose={() => setSaved(false)} message="Agent saved" />
     </HeaderCard>
