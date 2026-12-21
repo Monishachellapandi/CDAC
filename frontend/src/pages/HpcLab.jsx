@@ -56,7 +56,7 @@ function Results({ run }) {
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="dark" icon={<PersonIcon />} title="Normal processing" value={fmtSec(s.processing_s)} footer={`1 process × 1 thread · wall ${fmtSec(s.wall_s)}`} /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="info" icon={<HubIcon />} title="HPC processing" value={fmtSec(h.processing_s)} footer={`${run.ranks} ranks × ${run.threads} threads · wall ${fmtSec(h.wall_s)}`} /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="success" icon={<SpeedIcon />} title="Speed-up" value={`${n(c.speedup)}×`} footer={`efficiency ${n(c.efficiency * 100, 0)}% of ${c.cores} cores · wall ${n(c.wall_speedup)}×`} /></Grid>
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="primary" icon={<VerifiedIcon />} title="Same knowledge" value={`${c.matching_chunks}/${h.chunks}`} footer={`identical chunks · max vector diff ${c.max_vector_diff == null ? '—' : c.max_vector_diff.toExponential(1)}`} /></Grid>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="primary" icon={<VerifiedIcon />} title="Same knowledge" value={`${c.matching_chunks ?? '—'}/${h.chunks}`} footer={`identical chunks · max vector diff ${c.max_vector_diff == null ? '—' : c.max_vector_diff.toExponential(1)}`} /></Grid>
       </Grid>
       <Grid container spacing={3} sx={{ mt: 1 }}>
         <Grid size={{ xs: 12, lg: 6 }}>

@@ -264,13 +264,19 @@ python scripts/benchmark.py cm5-datasheet.pdf --ranks 1 2 4
 ```
 
 The benchmark prints wall time and processing time (excluding model load) for serial and MPI
-runs, with the speed-up. Sample run on a 2-vCPU VM with a 120-page PDF:
+runs, with the speed-up. HPC Lab results on a 2-vCPU VM (normal = 1 process × 1 thread,
+HPC = 2 MPI ranks × 1 thread) with real Raspberry Pi documents:
 
-| Mode | Wall s | Processing s | Speed-up |
-|---|---|---|---|
-| serial | 14.75 | 11.24 | 1.00 |
-| MPI × 1 | 18.69 | 12.89 | 0.87 |
-| MPI × 2 | 14.79 | 8.29 | 1.36 |
+| Document | Pages | Chunks | Normal processing s | HPC processing s | Speed-up | Normal wall s | HPC wall s |
+|---|---|---|---|---|---|---|---|
+| cm4-datasheet.pdf | 30 | 100 | 8.51 | 5.17 | 1.65× | 8.51 | 10.25 |
+| cm5-datasheet.pdf | 38 | 152 | 11.94 | 7.96 | 1.50× | 11.94 | 13.73 |
+| raspberry-pi-pico-python-sdk.pdf | 48 | 159 | 12.61 | 8.33 | 1.51× | 12.62 | 13.01 |
+
+All chunks and vectors were identical in both modes. HPC wall time also includes ~4–5 s to start
+`mpirun` and load the embedding model in every rank, while the normal run reuses the model already
+loaded in the server. That fixed cost is why wall time only wins on larger documents or with more
+cores.
 
  The speed-up grows with document size and the number of physical cores.
 
