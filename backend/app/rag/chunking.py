@@ -5,6 +5,7 @@ _sentence_split = re.compile(r"(?<=[.!?])\s+|\n+")
 
 def chunk_pages(pages: list[str], page_offset: int, size: int, overlap: int) -> list[dict]:
     """Sentence-aware chunking. Each chunk records the 1-based page it starts on."""
+    overlap = max(0, min(overlap, size // 2))
     chunks: list[dict] = []
     buf = ""
     buf_page = page_offset + 1
