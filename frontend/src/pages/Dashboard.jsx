@@ -30,7 +30,7 @@ export default function Dashboard() {
   return (
     <Box sx={{ pt: 3 }}>
       <Grid container spacing={3} rowSpacing={6}>
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="dark" icon={<SmartToyIcon />} title="AI Agents" value={c.agents} footer={`${c.calls_scheduled} outbound calls scheduled`} /></Grid>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} data-tour="dash-stats"><StatCard color="dark" icon={<SmartToyIcon />} title="AI Agents" value={c.agents} footer={`${c.calls_scheduled} outbound calls scheduled`} /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="info" icon={<DescriptionIcon />} title="Knowledge docs" value={`${c.ready_documents}/${c.documents}`} footer="documents indexed in FAISS" /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="success" icon={<MemoryIcon />} title="HPC jobs" value={c.jobs_completed} footer={`${c.jobs_running} running · ${c.jobs_queued} queued · ${c.jobs_failed} failed`} /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="primary" icon={<ForumIcon />} title="Conversations" value={c.conversations} footer={`${c.calls_completed} phone calls completed`} /></Grid>
@@ -40,7 +40,7 @@ export default function Dashboard() {
             <ResponsiveContainer><LineChart data={d.messages_per_day}>{grid}<XAxis dataKey="day" {...axis} /><YAxis allowDecimals={false} {...axis} width={28} /><Tooltip /><Line type="monotone" dataKey="messages" stroke="#fff" strokeWidth={3} dot={{ fill: '#fff' }} /></LineChart></ResponsiveContainer>
           } />
         </Grid>
-        <Grid size={{ xs: 12, lg: 4 }}>
+        <Grid size={{ xs: 12, lg: 4 }} data-tour="dash-predictor">
           <ChartCard color="success" title="Predicted vs actual runtime" subtitle="scikit-learn workload model (seconds)" chart={
             <ResponsiveContainer><BarChart data={d.prediction_accuracy}>{grid}<XAxis dataKey="job" {...axis} /><YAxis {...axis} width={28} /><Tooltip /><Legend wrapperStyle={{ color: '#fff', fontSize: 11 }} /><Bar isAnimationActive={false} dataKey="predicted" fill="rgba(255,255,255,.5)" radius={[4, 4, 0, 0]} /><Bar isAnimationActive={false} dataKey="actual" fill="#fff" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>
           } />
@@ -51,7 +51,7 @@ export default function Dashboard() {
           } />
         </Grid>
 
-        <Grid size={{ xs: 12, md: 6 }}>
+        <Grid size={{ xs: 12, md: 6 }} data-tour="dash-hpc">
           <Card><CardContent>
             <Typography variant="h6" gutterBottom>HPC resources</Typography>
             {sched && (

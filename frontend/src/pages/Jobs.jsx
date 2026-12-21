@@ -68,14 +68,14 @@ export default function Jobs() {
   return (
     <Box sx={{ pt: 3 }}>
       {s && (
-        <Grid container spacing={3} rowSpacing={6}>
+        <Grid container spacing={3} rowSpacing={6} data-tour="jobs-stats">
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="info" icon={<DeveloperBoardIcon />} title="Cores busy" value={`${s.busy_cores}/${s.total_cores}`} footer={`max ${s.max_concurrent_jobs} concurrent jobs`} /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="warning" icon={<HourglassTopIcon />} title="Queue" value={`${s.running} · ${s.queued}`} footer="running · waiting" /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="success" icon={<PsychologyIcon />} title="Predictor MAE" value={s.predictor.mae_s != null ? `${s.predictor.mae_s}s` : '—'} footer={`${s.predictor.model} · ${s.predictor.observed_jobs} jobs learned`} /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="dark" icon={<AccountTreeIcon />} title="Backends" value={s.available_backends.length} footer={`${s.available_backends.join(', ')} · mode ${s.execution_backend}`} /></Grid>
         </Grid>
       )}
-      <HeaderCard color="success" title="Queue-aware knowledge preparation jobs" subtitle={s?.policy}>
+      <HeaderCard data-tour="jobs-table" color="success" title="Queue-aware knowledge preparation jobs" subtitle={s?.policy}>
         <Box sx={{ overflowX: 'auto' }}>
           <Table size="small">
             <TableHead>

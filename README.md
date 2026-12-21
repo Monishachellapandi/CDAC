@@ -22,7 +22,9 @@ also be submitted to **Slurm**.
 | Knowledge preparation | Upload → PyMuPDF text extraction → OpenMP text cleaning → sentence-aware chunking → Sentence-Transformers embeddings → FAISS index per agent |
 | HPC execution | Backends: `local` (in-process, multi-threaded), `mpi` (`mpirun` + `mpi4py`, pages block-distributed across ranks) and `slurm` (`sbatch` + `srun`) |
 | Queue-aware scheduling | Ranks jobs by priority, aging and shortest-job-first, checks free cores and concurrency slots, sizes each job's ranks × threads, and predicts each job's wait time |
-| Workload prediction | `RandomForestRegressor` on (size, pages, ranks, threads, queue length). Starts from a synthetic prior and is retrained online after every completed job |
+| Workload prediction | `RandomForestRegressor` on (size, pages, ranks, threads, queue length), trained only on measured runtimes of real jobs and HPC Lab runs; retrained after every run |
+| HPC Lab | Processes one real uploaded document twice (normal: 1 process × 1 thread, then HPC: MPI ranks × OpenMP threads) and compares time per stage, per-rank work, speed-up, efficiency and whether the vectors match |
+| App tour | Guided walkthrough of every screen (opens on first visit, or with **App tour** in the top bar) |
 | Customer chat | RAG retrieval → Gemini LLM → answer with cited sources (document and page) |
 | Voice | Browser Web Speech API for STT and TTS. Voice mode gives spoken answers, with hands-free turn-taking and an optional transcript |
 | Outbound calls | Twilio calls at the scheduled local time, with consent and calling-hours checks (09:00–21:00 local). AI phone conversation uses Twilio `<Gather input="speech">` |
@@ -90,17 +92,17 @@ backend/
     main.py                 FastAPI app, startup (scheduler + call dispatcher), serves built frontend
     config.py               Settings loaded from backend/.env
     models.py / schemas.py  SQLAlchemy models / Pydantic schemas
-    api/                    agents, documents, jobs (HPC), chat, calls, voice (Twilio webhooks), dashboard
+    api/                    agents, documents, jobs (HPC), lab (HPC Lab), chat, calls, voice (Twilio webhooks), dashboard
     rag/                    extract (PyMuPDF), chunking, embeddings, vector_store (FAISS)
-    hpc/                    pipeline, mpi_worker (mpi4py), openmp_clean (ctypes binding), resources
+    hpc/                    pipeline, mpi_worker (mpi4py), openmp_clean (ctypes binding), resources, lab (normal vs HPC comparison)
     scheduler/              queue (queue-aware scheduler), predictor (scikit-learn)
     services/               llm (Gemini), agent_brain (RAG answer), telephony (Twilio), call_dispatcher
   hpc_native/textclean.c    OpenMP text-cleaning kernel (compiled automatically on first use)
-  scripts/                  make_sample_pdf.py, benchmark.py
+  scripts/                  benchmark.py (serial vs MPI from the command line)
   tests/                    pytest suite
 frontend/
-  src/pages                 Dashboard, Agents, CreateAgent, AgentDetail, Chat, Widget, Jobs, Calls
-  src/components            Layout (sidenav), ChatPanel (text + voice), panels, UI cards
+  src/pages                 Dashboard, Agents, CreateAgent, AgentDetail, Chat, Widget, Jobs, HpcLab, Calls
+  src/components            Layout (sidenav), Tour (guided app tour), ChatPanel (text + voice), panels, UI cards
   src/theme.js              Material Dashboard theme (gradients, colored shadows)
 slurm/rag_job.sbatch.tmpl   Slurm batch template used by the slurm backend
 ```
@@ -144,15 +146,15 @@ npm run dev                 # http://localhost:5173 (proxies /api to :8000)
 
 ### 3. Try it
 
-```bash
-cd backend
-python scripts/make_sample_pdf.py --out sample_company.pdf --pages 24
-```
+Use your own company documents (product catalogues, price lists, policies). Any real public PDF
+also works, e.g. the Raspberry Pi Compute Module 4 datasheet
+(https://datasheets.raspberrypi.com/cm4/cm4-datasheet.pdf, 30 pages).
 
-1. Open **Create Agent**, fill in the profile, upload `sample_company.pdf` and finish.
-2. Watch the job in **HPC Job Queue**. A 24-page document is split across MPI ranks when MPI is available.
-3. Open **Chat & Voice** and ask "What is the refund policy for annual plans?". Switch to **Voice** to talk to the agent (Chrome or Edge).
-4. Share **Customer link** (`/widget/{id}`) with customers.
+1. Open **Create Agent**, fill in the profile, upload the PDF and finish.
+2. Watch the job in **HPC Job Queue**. Documents with 8 or more pages are split across MPI ranks when MPI is available.
+3. Open **HPC Lab**, pick the document and press **Run** to compare normal and HPC processing.
+4. Open **Chat & Voice** and ask a question about the document. Switch to **Voice** to talk to the agent (Chrome or Edge).
+5. Share **Customer link** (`/widget/{id}`) with customers.
 
 ## Configuration (`backend/.env`)
 
@@ -214,8 +216,25 @@ the customer says goodbye. Call status updates arrive at `/api/voice/status/{id}
 ### Workload predictor (`backend/app/scheduler/predictor.py`)
 
 A RandomForest regressor learns job runtime from document size, pages, ranks, threads and queue
-length. It starts from a synthetic prior and is refit after every completed job, with real jobs
-weighted 8×. Its MAE on observed jobs appears on the Jobs page and the dashboard.
+length. It uses no synthetic data: it is trained only on measured runtimes of completed queue jobs
+and HPC Lab runs, which are reloaded from the database at start-up. Until 3 runs exist it predicts
+with the measured seconds-per-page rate (or 2 s + 0.4 s/page per rank before anything has run).
+Its MAE appears on the Jobs page, the dashboard and the HPC Lab.
+
+### HPC Lab (`backend/app/hpc/lab.py`, page **HPC Lab**)
+
+The agent "learns" a document by extracting, cleaning, chunking and embedding it into vectors;
+embedding is the expensive step. The Lab runs the same document through the same code twice:
+
+1. **Normal**: one process with one thread (`pipeline.run_local`), pages handled one after another.
+2. **HPC**: `mpirun -n <ranks>` of `mpi_worker`, each rank handling a block of pages with
+   `<threads>` OpenMP/torch threads; rank 0 gathers the vectors.
+
+The page shows time per stage for both runs, each rank's pages, chunks and time, the speed-up
+(normal processing ÷ HPC processing), parallel efficiency (speed-up ÷ cores), and how many chunks
+and vectors are identical. Only chunks crossing the page boundary between two ranks can differ.
+Lab runs reserve their cores in the scheduler so queue jobs don't distort the timings, and each run
+adds two real samples to the workload predictor.
 
 ### MPI worker (`backend/app/hpc/mpi_worker.py`)
 
@@ -240,18 +259,24 @@ and submitted with `sbatch --parsable`. Its status is polled with `sacct`. Set
 
 ```bash
 cd backend
-python scripts/make_sample_pdf.py --out /tmp/kb.pdf --pages 120
-python scripts/benchmark.py /tmp/kb.pdf --ranks 1 2 4
+curl -LO https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf
+python scripts/benchmark.py cm5-datasheet.pdf --ranks 1 2 4
 ```
 
 The benchmark prints wall time and processing time (excluding model load) for serial and MPI
-runs, with the speed-up. Sample run on a 2-vCPU VM with a 120-page PDF:
+runs, with the speed-up. HPC Lab results on a 2-vCPU VM (normal = 1 process × 1 thread,
+HPC = 2 MPI ranks × 1 thread) with real Raspberry Pi documents:
 
-| Mode | Wall s | Processing s | Speed-up |
-|---|---|---|---|
-| serial | 14.75 | 11.24 | 1.00 |
-| MPI × 1 | 18.69 | 12.89 | 0.87 |
-| MPI × 2 | 14.79 | 8.29 | 1.36 |
+| Document | Pages | Chunks | Normal processing s | HPC processing s | Speed-up | Normal wall s | HPC wall s |
+|---|---|---|---|---|---|---|---|
+| cm4-datasheet.pdf | 30 | 100 | 8.51 | 5.17 | 1.65× | 8.51 | 10.25 |
+| cm5-datasheet.pdf | 38 | 152 | 11.94 | 7.96 | 1.50× | 11.94 | 13.73 |
+| raspberry-pi-pico-python-sdk.pdf | 48 | 159 | 12.61 | 8.33 | 1.51× | 12.62 | 13.01 |
+
+All chunks and vectors were identical in both modes. HPC wall time also includes ~4–5 s to start
+`mpirun` and load the embedding model in every rank, while the normal run reuses the model already
+loaded in the server. That fixed cost is why wall time only wins on larger documents or with more
+cores.
 
  The speed-up grows with document size and the number of physical cores.
 

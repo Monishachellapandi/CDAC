@@ -24,7 +24,7 @@ import numpy as np
 from ..config import BASE_DIR, get_settings
 from ..db import SessionLocal
 from ..hpc import pipeline, resources
-from ..models import Document, Job
+from ..models import Document, Job, LabRun
 from ..rag import vector_store
 from .predictor import predictor
 
@@ -36,11 +36,21 @@ class JobScheduler:
         self.settings = get_settings()
         self._wake = asyncio.Event()
         self._task: asyncio.Task | None = None
-        self._running: dict[int, int] = {}  # job_id -> cores in use
+        self._running: dict[int | str, int] = {}  # job id or lab key -> cores in use
 
     # ---------- lifecycle ----------
     async def start(self):
         with SessionLocal() as db:
+            history = [
+                (j.size_bytes, j.pages, j.ranks, j.threads, j.queue_length_at_submit, j.actual_runtime_s)
+                for j in db.query(Job).filter(Job.status == "completed", Job.actual_runtime_s.isnot(None))
+            ]
+            for run in db.query(LabRun).filter(LabRun.status == "completed"):
+                history += [
+                    (run.size_bytes, run.pages, 1, 1, 0, run.serial["wall_s"]),
+                    (run.size_bytes, run.pages, run.ranks, run.threads, 0, run.hpc["wall_s"]),
+                ]
+            predictor.load(history)
             for job in db.query(Job).filter(Job.status == "running"):
                 job.status = "queued"
                 job.started_at = None
@@ -217,12 +227,7 @@ class JobScheduler:
         env = dict(os.environ, PYTHONPATH=str(BASE_DIR), OMP_NUM_THREADS=str(threads))
 
         if backend == "mpi":
-            cmd = [s.mpirun_path, "-n", str(ranks), "--oversubscribe", "--bind-to", "none", *s.mpirun_extra_args.split(), *self._worker_cmd(path, out_dir, threads)]
-            proc = await asyncio.create_subprocess_exec(*cmd, cwd=BASE_DIR, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-            output, _ = await proc.communicate()
-            (out_dir / "mpirun.log").write_bytes(output)
-            if proc.returncode != 0:
-                raise RuntimeError(f"mpirun exited with {proc.returncode}: {output.decode(errors='ignore')[-1500:]}")
+            await self.run_mpi(path, out_dir, ranks, threads)
         else:
             await self._run_slurm(job_id, ranks, threads, path, out_dir, env)
 
@@ -230,6 +235,27 @@ class JobScheduler:
         vectors = np.load(out_dir / "vectors.npy")
         timings = json.loads((out_dir / "timings.json").read_text())
         return chunks, vectors, timings
+
+    async def run_mpi(self, path: str, out_dir: Path, ranks: int, threads: int):
+        s = self.settings
+        env = dict(os.environ, PYTHONPATH=str(BASE_DIR), OMP_NUM_THREADS=str(threads))
+        cmd = [s.mpirun_path, "-n", str(ranks), "--oversubscribe", "--bind-to", "none", *s.mpirun_extra_args.split(), *self._worker_cmd(path, out_dir, threads)]
+        proc = await asyncio.create_subprocess_exec(*cmd, cwd=BASE_DIR, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        output, _ = await proc.communicate()
+        (out_dir / "mpirun.log").write_bytes(output)
+        if proc.returncode != 0:
+            raise RuntimeError(f"mpirun exited with {proc.returncode}: {output.decode(errors='ignore')[-1500:]}")
+
+    async def acquire_cores(self, key: str, cores: int):
+        """Reserve cores outside the queue (HPC Lab) once no queue job needs them."""
+        cores = min(cores, self.settings.total_cores)
+        while self.free_cores < cores:
+            await asyncio.sleep(1)
+        self._running[key] = cores
+
+    def release_cores(self, key: str):
+        self._running.pop(key, None)
+        self.wake()
 
     async def _run_slurm(self, job_id, ranks, threads, path, out_dir, env):
         s = self.settings

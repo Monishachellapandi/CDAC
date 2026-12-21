@@ -28,7 +28,7 @@ export default function Calls() {
   }
 
   return (
-    <HeaderCard color="info" title="Scheduled outbound calls" subtitle="Calls are placed through Twilio at the customer's local time, with consent and calling-hour checks.">
+    <HeaderCard data-tour="calls" color="info" title="Scheduled outbound calls" subtitle="Calls are placed through Twilio at the customer's local time, with consent and calling-hour checks.">
       {twilio && !twilio.twilio && <Alert severity="warning" sx={{ mb: 2 }}>Twilio is not configured. Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER and PUBLIC_BASE_URL in backend/.env.</Alert>}
       {msg && <Alert severity={msg.severity} sx={{ mb: 2 }}>{msg.text}</Alert>}
       <Box sx={{ overflowX: 'auto' }}><ScheduleTable rows={rows} act={act} showAgent /></Box>
