@@ -30,9 +30,16 @@ async def run_dispatcher():
     while True:
         try:
             with SessionLocal() as db:
-                due = db.query(CallSchedule).filter(CallSchedule.status == "scheduled", CallSchedule.scheduled_utc <= datetime.utcnow()).all()
-                for sched in due:
-                    await asyncio.to_thread(dispatch_call, db, sched)
+                due = db.query(CallSchedule.id).filter(CallSchedule.status == "scheduled", CallSchedule.scheduled_utc <= datetime.utcnow()).all()
+                for (sched_id,) in due:
+                    sched = (
+                        db.query(CallSchedule)
+                        .filter(CallSchedule.id == sched_id, CallSchedule.status == "scheduled", CallSchedule.scheduled_utc <= datetime.utcnow())
+                        .populate_existing()
+                        .first()
+                    )
+                    if sched:
+                        await asyncio.to_thread(dispatch_call, db, sched)
         except Exception:  # noqa: BLE001
             log.exception("call dispatcher failed")
         await asyncio.sleep(interval)

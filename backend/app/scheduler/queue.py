@@ -155,6 +155,12 @@ class JobScheduler:
         with SessionLocal() as db:
             job = db.get(Job, job_id)
             doc = db.get(Document, job.document_id)
+            if doc is None:
+                job.status, job.error, job.finished_at = "cancelled", "Document was deleted", datetime.utcnow()
+                db.commit()
+                self._running.pop(job_id, None)
+                self.wake()
+                return
             backend, ranks, threads = job.backend, job.ranks, job.threads
             path, filename, agent_id, doc_id = doc.path, doc.filename, doc.agent_id, doc.id
         s = self.settings
@@ -175,6 +181,8 @@ class JobScheduler:
                 if doc:
                     doc.status = "ready"
                     doc.chunks = len(chunks)
+                else:
+                    vector_store.delete_shard(agent_id, doc_id)
                 db.commit()
                 predictor.observe(job.size_bytes, job.pages, job.ranks, job.threads, job.queue_length_at_submit, runtime)
         except Exception as exc:  # noqa: BLE001
@@ -244,6 +252,14 @@ class JobScheduler:
             state = (await p.communicate())[0].decode().strip().split("\n")[0].strip()
             if state.startswith("COMPLETED"):
                 return
+            if not state:
+                q = await asyncio.create_subprocess_exec("squeue", "-h", "-j", slurm_id, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                q_out, q_err = await q.communicate()
+                if q_out.strip() or (q.returncode != 0 and b"Invalid job id" not in q_err):
+                    continue
+                if (out_dir / "chunks.json").exists():
+                    return
+                raise RuntimeError(f"Slurm job {slurm_id} left the queue without output (no sacct accounting)")
             if state and not state.startswith(("PENDING", "RUNNING", "CONFIGURING", "COMPLETING")):
                 raise RuntimeError(f"Slurm job {slurm_id} ended with state {state}")
 

@@ -16,7 +16,9 @@ GOODBYES = ("bye", "goodbye", "not interested", "stop calling", "that's all", "n
 async def validated_form(request: Request) -> dict:
     form = dict(await request.form())
     s = get_settings()
-    if s.twilio_validate_signature and s.twilio_auth_token:
+    if s.twilio_validate_signature:
+        if not s.twilio_auth_token:
+            raise HTTPException(403, "Twilio auth token is not configured")
         url = s.public_base_url.rstrip("/") + request.url.path
         if request.url.query:
             url += "?" + request.url.query

@@ -27,25 +27,36 @@ def list_documents(agent_id: int, db: Session = Depends(get_db)):
 async def upload_documents(agent_id: int, files: list[UploadFile] = File(...), db: Session = Depends(get_db)):
     agent = get_agent_or_404(db, agent_id)
     settings = get_settings()
-    created = []
-    for f in files:
-        name = Path(f.filename or "document").name
-        ext = Path(name).suffix.lower()
-        if ext not in extract.SUPPORTED_EXTENSIONS:
+    names = [Path(f.filename or "document").name for f in files]
+    for name in names:
+        if Path(name).suffix.lower() not in extract.SUPPORTED_EXTENSIONS:
             raise HTTPException(400, f"{name}: unsupported type. Allowed: {', '.join(sorted(extract.SUPPORTED_EXTENSIONS))}")
-        data = await f.read()
-        if len(data) > MAX_UPLOAD_BYTES:
-            raise HTTPException(413, f"{name}: file exceeds 50 MB")
-        safe = re.sub(r"[^A-Za-z0-9._-]", "_", name)
-        dest = settings.uploads_dir / f"agent_{agent_id}" / f"{uuid.uuid4().hex[:8]}_{safe}"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(data)
-        try:
-            pages = extract.page_count(dest)
-        except Exception as exc:  # noqa: BLE001
+    saved: list[tuple[str, Path, int, int]] = []
+    try:
+        for f, name in zip(files, names):
+            safe = re.sub(r"[^A-Za-z0-9._-]", "_", name)
+            dest = settings.uploads_dir / f"agent_{agent_id}" / f"{uuid.uuid4().hex[:8]}_{safe}"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            saved.append((name, dest, 0, 0))
+            size = 0
+            with dest.open("wb") as out:
+                while chunk := await f.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > MAX_UPLOAD_BYTES:
+                        raise HTTPException(413, f"{name}: file exceeds 50 MB")
+                    out.write(chunk)
+            try:
+                pages = extract.page_count(dest)
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(400, f"{name}: could not read file ({exc})") from exc
+            saved[-1] = (name, dest, size, pages)
+    except BaseException:
+        for _, dest, _, _ in saved:
             dest.unlink(missing_ok=True)
-            raise HTTPException(400, f"{name}: could not read file ({exc})") from exc
-        doc = Document(agent_id=agent_id, filename=name, path=str(dest), size_bytes=len(data), pages=pages)
+        raise
+    created = []
+    for name, dest, size, pages in saved:
+        doc = Document(agent_id=agent_id, filename=name, path=str(dest), size_bytes=size, pages=pages)
         db.add(doc)
         db.commit()
         get_scheduler().submit(db, doc, agent.priority)
@@ -61,6 +72,9 @@ def delete_document(agent_id: int, document_id: int, db: Session = Depends(get_d
     if doc.status == "processing":
         raise HTTPException(409, "Document is being processed")
     db.query(Job).filter(Job.document_id == document_id, Job.status == "queued").delete()
+    db.query(Job).filter(Job.document_id == document_id, Job.status == "failed").update(
+        {Job.status: "cancelled", Job.error: "Document was deleted"}
+    )
     Path(doc.path).unlink(missing_ok=True)
     vector_store.delete_shard(agent_id, document_id)
     db.delete(doc)

@@ -60,6 +60,9 @@ def call_now(schedule_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Schedule not found")
     if sched.status == "calling":
         raise HTTPException(409, "Call already in progress")
+    issue = telephony.compliance_issue(sched.consent, sched.timezone, datetime.utcnow())
+    if issue:
+        raise HTTPException(400, issue)
     return to_out(db, dispatch_call(db, sched))
 
 
