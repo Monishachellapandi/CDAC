@@ -22,3 +22,8 @@ def test_predictor_learns_from_observations():
         p.observe(10_000, 2, 1, 1, 0, 60.0)
     assert p.predict(10_000, 2, 1, 1, 0) > before
     assert p.info()["observed_jobs"] == 10
+
+
+def test_chunking_terminates_when_overlap_equals_size():
+    chunks = chunk_pages(["x" * 500], 0, size=100, overlap=100)
+    assert chunks and all(len(c["text"]) <= 100 for c in chunks)

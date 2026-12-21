@@ -80,4 +80,15 @@ def test_schedule_requires_consent_and_calling_hours(client):
     assert sched["scheduled_utc"].startswith(tomorrow.strftime("%Y-%m-%d"))
 
     r = client.post(f"/api/schedules/{sched['id']}/call-now")
-    assert r.json()["status"] in ("failed", "blocked")
+    if r.status_code == 400:
+        assert "calling hours" in r.json()["detail"]
+        assert client.get(f"/api/agents/{agent_id}/schedules").json()[0]["status"] == "scheduled"
+    else:
+        assert r.json()["status"] == "failed"
+
+
+def test_rejected_batch_indexes_nothing(client):
+    agent_id = client.post("/api/agents", json={"name": "B", "company_name": "C"}).json()["id"]
+    files = [("files", ("ok.txt", b"Plans start at 10 USD.", "text/plain")), ("files", ("bad.exe", b"bin", "application/octet-stream"))]
+    assert client.post(f"/api/agents/{agent_id}/documents", files=files).status_code == 400
+    assert client.get(f"/api/agents/{agent_id}/documents").json() == []
