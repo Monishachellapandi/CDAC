@@ -253,8 +253,9 @@ class JobScheduler:
             if state.startswith("COMPLETED"):
                 return
             if not state:
-                q = await asyncio.create_subprocess_exec("squeue", "-h", "-j", slurm_id, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-                if (await q.communicate())[0].strip():
+                q = await asyncio.create_subprocess_exec("squeue", "-h", "-j", slurm_id, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                q_out, q_err = await q.communicate()
+                if q_out.strip() or (q.returncode != 0 and b"Invalid job id" not in q_err):
                     continue
                 if (out_dir / "chunks.json").exists():
                     return
