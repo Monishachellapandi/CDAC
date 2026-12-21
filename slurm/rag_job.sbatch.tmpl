@@ -1,0 +1,12 @@
+#!/bin/bash
+#SBATCH --job-name={job_name}
+#SBATCH --partition={partition}
+#SBATCH --ntasks={ntasks}
+#SBATCH --cpus-per-task={cpus}
+#SBATCH --output={log}
+#SBATCH --time=01:00:00
+
+export OMP_NUM_THREADS={cpus}
+export PYTHONPATH={workdir}
+cd {workdir}
+srun --mpi=pmix {python} {command}
