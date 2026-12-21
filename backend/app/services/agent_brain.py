@@ -1,5 +1,6 @@
 """RAG answer generation shared by text chat, browser voice and phone calls."""
 import logging
+import re
 import time
 
 from ..config import get_settings
@@ -21,7 +22,7 @@ def agent_profile(agent: Agent) -> str:
 def retrieve(agent_id: int, query: str, k: int | None = None) -> list[dict]:
     k = k or get_settings().top_k
     qv = embeddings.embed([query])
-    return vector_store.search(agent_id, qv, k)
+    return vector_store.search(agent_id, qv, k, query)
 
 
 def build_system_prompt(agent: Agent, contexts: list[dict], channel: str) -> str:
@@ -40,13 +41,16 @@ def build_system_prompt(agent: Agent, contexts: list[dict], channel: str) -> str
     )
 
 
-def fallback_answer(agent: Agent, contexts: list[dict]) -> str:
+def fallback_answer(agent: Agent, contexts: list[dict], question: str = "") -> str:
     if not contexts:
         return (
             f"Thanks for reaching out to {agent.company_name}! I don't have details on that yet. "
             "A sales representative will follow up with you."
         )
-    best = contexts[0]["text"]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", contexts[0]["text"]) if s.strip()]
+    q = vector_store.tokenize(question)
+    windows = [" ".join(sentences[i : i + 2]) for i in range(max(1, len(sentences) - 1))]
+    best = max(windows, key=lambda w: len(q & vector_store.tokenize(w))) if q else contexts[0]["text"]
     return f"Here is what I found in {agent.company_name}'s information: {best[:500]}"
 
 
@@ -62,8 +66,8 @@ async def answer(agent: Agent, question: str, history: list[dict], channel: str 
             log.warning("%s", exc)
             reply = ""
         if not reply:
-            reply = fallback_answer(agent, contexts)
+            reply = fallback_answer(agent, contexts, question)
     else:
-        reply = fallback_answer(agent, contexts)
+        reply = fallback_answer(agent, contexts, question)
     sources = [{"filename": c["filename"], "page": c["page"], "score": round(c["score"], 3), "text": c["text"][:240]} for c in contexts]
     return {"reply": reply, "sources": sources, "latency_ms": round((time.perf_counter() - t0) * 1000, 1), "llm": used_llm}
