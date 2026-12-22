@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Alert, Box, Button, Snackbar, Tab, Tabs } from '@mui/material'
+import { Alert, Box, Button, Snackbar, Stack, Tab, Tabs } from '@mui/material'
 import api, { errorMessage } from '../api.js'
 import AgentForm from '../components/AgentForm.jsx'
 import DocumentsPanel from '../components/DocumentsPanel.jsx'
 import SchedulesPanel from '../components/SchedulesPanel.jsx'
-import { HeaderCard } from '../components/ui.jsx'
+import { HeaderCard, TrainingStatusChip } from '../components/ui.jsx'
 
 export default function AgentDetail() {
   const { agentId } = useParams()
@@ -24,7 +24,7 @@ export default function AgentDetail() {
     const key = docs.map((d) => `${d.id}:${d.status}`).join(',')
     if (key === docsKey.current) return
     docsKey.current = key
-    api.get(`/api/agents/${agentId}`).then((r) => setAgent((a) => ({ ...a, vectors: r.data.vectors })))
+    api.get(`/api/agents/${agentId}`).then((r) => setAgent((a) => a ? { ...a, ...r.data } : a))
   }, [agentId])
 
   const save = async () => {
@@ -52,7 +52,12 @@ export default function AgentDetail() {
       color="dark"
       title={`${agent.name} · ${agent.company_name}`}
       subtitle={`${agent.vectors} vectors in the knowledge base`}
-      action={<Button variant="contained" component={RouterLink} to={`/chat/${agent.id}`}>Open chat</Button>}
+      action={(
+        <Stack direction="row" spacing={1} alignItems="center">
+          <TrainingStatusChip status={agent.training_status} pendingDocuments={agent.pending_documents} />
+          <Button variant="contained" component={RouterLink} to={`/chat/${agent.id}`}>Open chat</Button>
+        </Stack>
+      )}
     >
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
         <Tab label="Profile" />

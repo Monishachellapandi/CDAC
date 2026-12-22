@@ -167,6 +167,7 @@ also works, e.g. the Raspberry Pi Compute Module 4 datasheet
 | `EXECUTION_BACKEND` | `auto` | `auto`, `local`, `mpi` or `slurm` |
 | `MAX_CONCURRENT_JOBS` | 2 | Concurrency slots of the scheduler |
 | `TOTAL_CORES` | CPU count | Cores the scheduler may allocate |
+| Resource utilization | — | Jobs and HPC Lab show measured host CPU/RAM, backend process memory, and scheduler-allocated cores |
 | `MPI_MAX_RANKS` | 4 | Upper bound on MPI ranks per job |
 | `MPIRUN_PATH` / `MPIRUN_EXTRA_ARGS` | `mpirun` / – | MPI launcher and extra flags |
 | `SLURM_PARTITION` | `compute` | Partition for `sbatch` |
@@ -223,8 +224,9 @@ Its MAE appears on the Jobs page, the dashboard and the HPC Lab.
 
 ### HPC Lab (`backend/app/hpc/lab.py`, page **HPC Lab**)
 
-The agent "learns" a document by extracting, cleaning, chunking and embedding it into vectors;
-embedding is the expensive step. The Lab runs the same document through the same code twice:
+Uploaded documents prepare the agent's retrieval knowledge base; they do not fine-tune the
+language model. The pipeline extracts, cleans, chunks and embeds the document into vectors.
+Embedding is the expensive step. The Lab runs the same document through the same code twice:
 
 1. **Normal**: one process with one thread (`pipeline.run_local`), pages handled one after another.
 2. **HPC**: `mpirun -n <ranks>` of `mpi_worker`, each rank handling a block of pages with

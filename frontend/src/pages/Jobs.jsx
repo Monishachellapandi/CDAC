@@ -6,6 +6,7 @@ import DeveloperBoardIcon from '@mui/icons-material/DeveloperBoard'
 import HourglassTopIcon from '@mui/icons-material/HourglassTop'
 import PsychologyIcon from '@mui/icons-material/Psychology'
 import AccountTreeIcon from '@mui/icons-material/AccountTree'
+import MemoryIcon from '@mui/icons-material/Memory'
 import api from '../api.js'
 import { HeaderCard, StatCard, StatusChip, fmtBytes, fmtDate, fmtSec } from '../components/ui.jsx'
 
@@ -69,12 +70,14 @@ export default function Jobs() {
     <Box sx={{ pt: 3 }}>
       {s && (
         <Grid container spacing={3} rowSpacing={6} data-tour="jobs-stats">
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="info" icon={<DeveloperBoardIcon />} title="Cores busy" value={`${s.busy_cores}/${s.total_cores}`} footer={`max ${s.max_concurrent_jobs} concurrent jobs`} /></Grid>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="info" icon={<DeveloperBoardIcon />} title="Cores allocated" value={`${s.busy_cores}/${s.total_cores}`} footer={`max ${s.max_concurrent_jobs} concurrent jobs`} /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="warning" icon={<HourglassTopIcon />} title="Queue" value={`${s.running} · ${s.queued}`} footer="running · waiting" /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="success" icon={<PsychologyIcon />} title="Predictor MAE" value={s.predictor.mae_s != null ? `${s.predictor.mae_s}s` : '—'} footer={`${s.predictor.model} · ${s.predictor.observed_jobs} jobs learned`} /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="dark" icon={<AccountTreeIcon />} title="Backends" value={s.available_backends.length} footer={`${s.available_backends.join(', ')} · mode ${s.execution_backend}`} /></Grid>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard color="primary" icon={<MemoryIcon />} title="Host utilization" value={`${s.host_usage.cpu_percent}% CPU`} footer={`${s.host_usage.memory_percent}% RAM · backend ${s.host_usage.backend_memory_mb} MB`} /></Grid>
         </Grid>
       )}
+      {s && <Typography variant="caption" color="text.secondary">Host CPU/RAM are measured system-wide; allocated cores are scheduler reservations, not CPU utilization.</Typography>}
       <HeaderCard data-tour="jobs-table" color="success" title="Queue-aware knowledge preparation jobs" subtitle={s?.policy}>
         <Box sx={{ overflowX: 'auto' }}>
           <Table size="small">

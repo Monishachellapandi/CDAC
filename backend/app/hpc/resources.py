@@ -1,8 +1,16 @@
 """Resource discovery and per-job allocation."""
 import importlib.util
 import shutil
+import threading
+import time
+
+import psutil
 
 from ..config import get_settings
+
+_usage_lock = threading.Lock()
+_usage_sampled_at = 0.0
+_usage_sample: dict[str, float] = {}
 
 
 def mpi_available() -> bool:
@@ -21,6 +29,22 @@ def available_backends() -> list[str]:
     if slurm_available():
         out.append("slurm")
     return out
+
+
+def host_usage() -> dict[str, float]:
+    """Return cached host utilization and this backend process's resident memory."""
+    global _usage_sampled_at, _usage_sample
+    with _usage_lock:
+        now = time.monotonic()
+        if now - _usage_sampled_at >= 1:
+            process = psutil.Process()
+            _usage_sample = {
+                "cpu_percent": round(psutil.cpu_percent(interval=0.1), 1),
+                "memory_percent": round(psutil.virtual_memory().percent, 1),
+                "backend_memory_mb": round(process.memory_info().rss / (1024 * 1024), 1),
+            }
+            _usage_sampled_at = time.monotonic()
+        return dict(_usage_sample)
 
 
 def choose_allocation(pages: int, size_bytes: int, free_cores: int) -> tuple[str, int, int]:

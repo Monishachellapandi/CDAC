@@ -1,4 +1,4 @@
-import { Box, Card, CardContent, Chip, Divider, Typography } from '@mui/material'
+import { Box, Card, CardContent, Chip, Divider, Tooltip, Typography } from '@mui/material'
 import { coloredShadow, gradients } from '../theme.js'
 
 export function IconBox({ color = 'dark', children, size = 64 }) {
@@ -61,6 +61,26 @@ const STATUS_COLORS = {
 
 export function StatusChip({ status }) {
   return <Chip size="small" label={status} color={STATUS_COLORS[status] || 'default'} variant={status === 'cancelled' ? 'outlined' : 'filled'} />
+}
+
+export function TrainingStatusChip({ status, pendingDocuments = 0 }) {
+  const labels = {
+    training: `Training · ${pendingDocuments} pending`,
+    attention: 'Needs attention',
+    ready: 'Knowledge ready',
+    not_started: 'Not trained',
+  }
+  const descriptions = {
+    training: 'Documents are being processed and indexed for retrieval. This does not fine-tune the language model.',
+    attention: 'At least one document failed processing. Check its status in the knowledge base.',
+    ready: 'Uploaded documents are indexed and available to the agent.',
+    not_started: 'Upload a document to prepare the agent knowledge base.',
+  }
+  return (
+    <Tooltip title={descriptions[status] || descriptions.not_started}>
+      <Chip size="small" label={labels[status] || labels.not_started} color={status === 'training' ? 'info' : status === 'ready' ? 'success' : status === 'attention' ? 'error' : 'default'} />
+    </Tooltip>
+  )
 }
 
 export const fmtBytes = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`)

@@ -13,6 +13,14 @@ def to_out(agent: Agent) -> AgentOut:
     out = AgentOut.model_validate(agent)
     out.document_count = len(agent.documents)
     out.ready_documents = sum(d.status == "ready" for d in agent.documents)
+    out.pending_documents = sum(d.status in ("queued", "processing") for d in agent.documents)
+    out.failed_documents = sum(d.status == "failed" for d in agent.documents)
+    if out.pending_documents:
+        out.training_status = "training"
+    elif out.failed_documents:
+        out.training_status = "attention"
+    elif out.ready_documents:
+        out.training_status = "ready"
     out.vectors = vector_store.stats(agent.id)["vectors"]
     out.schedule_count = len(agent.schedules)
     return out

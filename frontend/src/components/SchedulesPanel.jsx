@@ -8,6 +8,7 @@ import api, { errorMessage } from '../api.js'
 import { StatusChip } from './ui.jsx'
 
 export const TIMEZONES = ['Asia/Kolkata', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Singapore', 'Asia/Dubai', 'Australia/Sydney']
+const E164_PHONE = /^\+[1-9]\d{6,14}$/
 
 const tomorrowAt11 = () => {
   const d = new Date(Date.now() + 86400000)
@@ -22,7 +23,7 @@ export function ScheduleForm({ value, onChange }) {
   return (
     <Grid container spacing={2}>
       <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" label="Customer name" value={value.contact_name} onChange={set('contact_name')} /></Grid>
-      <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" label="Phone (E.164)" placeholder="+919876543210" value={value.phone} onChange={set('phone')} /></Grid>
+      <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" type="tel" label="Phone (E.164)" placeholder="+919876543210" helperText="Include + and the country code, e.g. +919876543210" error={Boolean(value.phone) && !E164_PHONE.test(value.phone)} value={value.phone} onChange={set('phone')} /></Grid>
       <Grid size={{ xs: 12, md: 4 }}>
         <TextField fullWidth size="small" select label="Customer time zone" value={value.timezone} onChange={set('timezone')}>
           {TIMEZONES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
@@ -60,6 +61,18 @@ export default function SchedulesPanel({ agentId }) {
     }
   }
   const add = async () => {
+    if (!form.contact_name.trim()) {
+      setError('Enter the customer name.')
+      return
+    }
+    if (!E164_PHONE.test(form.phone)) {
+      setError('Enter the phone number in E.164 format, including + and the country code.')
+      return
+    }
+    if (!form.consent) {
+      setError('Confirm that the customer has consented to automated calls.')
+      return
+    }
     if (await act(() => api.post(`/api/agents/${agentId}/schedules`, form))) setForm(EMPTY_SCHEDULE())
   }
 

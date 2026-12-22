@@ -64,6 +64,7 @@ def scheduler_status(db: Session = Depends(get_db)):
         "queued": db.query(Job).filter(Job.status == "queued").count(),
         "execution_backend": s.execution_backend,
         "available_backends": resources.available_backends(),
+        "host_usage": resources.host_usage(),
         "openmp_kernel": openmp_available(),
         "mpi_max_ranks": s.mpi_max_ranks,
         "policy": "score = 100*priority + waited_s/10 - predicted_runtime_s (priority + aging + shortest-job-first)",

@@ -25,6 +25,9 @@ class AgentOut(ORM, AgentIn):
     created_at: datetime
     document_count: int = 0
     ready_documents: int = 0
+    pending_documents: int = 0
+    failed_documents: int = 0
+    training_status: str = "not_started"
     vectors: int = 0
     schedule_count: int = 0
 

@@ -14,7 +14,7 @@ const PIPELINE = [
   ['Extract', 'PyMuPDF reads the text of every page.'],
   ['Clean', 'A C kernel parallelised with OpenMP threads removes noise and whitespace.'],
   ['Chunk', 'Text is split into ~800-character passages with overlap.'],
-  ['Embed', 'The Sentence-Transformer turns every passage into a 384-number vector. This is the "learning" step and takes most of the time.'],
+  ['Embed', 'The Sentence-Transformer encodes each passage as a 384-number vector so it can be retrieved. This prepares knowledge; it does not fine-tune the language model.'],
   ['Index', 'Vectors are stored in FAISS; chats and calls search them for every question.'],
 ]
 const RUN_STEPS = ['Queued', 'Normal run (1 process)', 'HPC run (MPI + OpenMP)', 'Compared']
@@ -23,7 +23,7 @@ const n = (v, d = 2) => (v == null ? '—' : v.toFixed(d))
 
 function HowItWorks() {
   return (
-    <HeaderCard color="dark" title="How HPC trains the knowledge base" subtitle="The same five-step pipeline runs in both modes; only the way the work is split changes." data-tour="lab-how">
+    <HeaderCard color="dark" title="How HPC prepares the knowledge base" subtitle="Documents are indexed for retrieval, not used to fine-tune the language model. The same pipeline runs in both modes; only the way work is split changes." data-tour="lab-how">
       <Grid container spacing={2}>
         {PIPELINE.map(([t, d], i) => (
           <Grid key={t} size={{ xs: 12, sm: 6, md: 2.4 }}>
@@ -89,6 +89,7 @@ function Results({ run }) {
 
 export default function HpcLab() {
   const [info, setInfo] = useState(null)
+  const [hostUsage, setHostUsage] = useState(null)
   const [agents, setAgents] = useState([])
   const [agentId, setAgentId] = useState('')
   const [docs, setDocs] = useState([])
@@ -105,6 +106,18 @@ export default function HpcLab() {
     api.get('/api/agents').then((r) => { setAgents(r.data); if (r.data[0]) setAgentId(r.data[0].id) })
     loadRuns()
   }, [loadRuns])
+  useEffect(() => {
+    let active = true
+    const loadUsage = () => api.get('/api/scheduler').then((r) => {
+      if (active) setHostUsage(r.data.host_usage)
+    })
+    loadUsage()
+    const timer = setInterval(loadUsage, 2000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [])
   useEffect(() => {
     if (!agentId) return
     api.get(`/api/agents/${agentId}/documents`).then((r) => {
@@ -138,20 +151,35 @@ export default function HpcLab() {
       <HowItWorks />
       <HeaderCard color="info" title="Run a comparison" subtitle="Pick a real uploaded document. It is processed twice: normally, then with HPC." data-tour="lab-run">
         {info && (
-          <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 2 }}>
-            <Chip size="small" label={`${info.total_cores} CPU cores`} />
-            <Chip size="small" color={info.mpi_available ? 'success' : 'error'} label={`MPI ${info.mpi_available ? 'ready' : 'missing'}`} />
-            <Chip size="small" color={info.openmp_kernel ? 'success' : 'default'} label={`OpenMP kernel ${info.openmp_kernel ? 'on' : 'off'}`} />
-            <Chip size="small" label={`model ${info.embedding_model}`} />
-            <Chip size="small" label={`chunks ${info.chunk_size} chars, overlap ${info.chunk_overlap}`} />
-          </Stack>
+          <Box sx={{ mb: 2 }}>
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+              <Chip size="small" label={`${info.total_cores} CPU cores`} />
+              {hostUsage && <Chip size="small" label={`Host CPU ${hostUsage.cpu_percent}%`} />}
+              {hostUsage && <Chip size="small" label={`Host RAM ${hostUsage.memory_percent}%`} />}
+              {hostUsage && <Chip size="small" label={`Backend RAM ${hostUsage.backend_memory_mb} MB`} />}
+              <Chip size="small" color={info.mpi_available ? 'success' : 'error'} label={`MPI ${info.mpi_available ? 'ready' : 'missing'}`} />
+              <Chip size="small" color={info.openmp_kernel ? 'success' : 'default'} label={`OpenMP kernel ${info.openmp_kernel ? 'on' : 'off'}`} />
+              <Chip size="small" label={`model ${info.embedding_model}`} />
+              <Chip size="small" label={`chunks ${info.chunk_size} chars, overlap ${info.chunk_overlap}`} />
+            </Stack>
+            {hostUsage && <Typography variant="caption" color="text.secondary">CPU/RAM are host-wide measurements; Backend RAM is the API process, not individual MPI workers.</Typography>}
+          </Box>
+        )}
+        {info && (!info.mpi_available || !info.openmp_kernel || info.embedding_model === 'hashing-fallback') && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            This machine is not currently demonstrating the full HPC pipeline:
+            {!info.mpi_available && ' MPI is unavailable, so distributed processing cannot run.'}
+            {!info.openmp_kernel && ' The OpenMP cleaning kernel is unavailable.'}
+            {info.embedding_model === 'hashing-fallback' && ' Sentence-Transformers is unavailable, so fast hashing embeddings are being used instead.'}
+            {' '}Uploads on this setup may finish quickly because they are not using distributed MPI processing or the full embedding model.
+          </Alert>
         )}
         <Grid container spacing={2} sx={{ alignItems: 'center' }}>
           <Grid size={{ xs: 12, md: 3 }}><TextField select fullWidth size="small" label="Agent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>{agents.map((a) => <MenuItem key={a.id} value={a.id}>{a.name}</MenuItem>)}</TextField></Grid>
           <Grid size={{ xs: 12, md: 4 }}><TextField select fullWidth size="small" label="Document (ready)" value={docId} onChange={(e) => setDocId(e.target.value)} helperText={docs.length ? '' : 'Upload a document to this agent first'}>{docs.map((d) => <MenuItem key={d.id} value={d.id}>{d.filename} · {d.pages} pages · {fmtBytes(d.size_bytes)}</MenuItem>)}</TextField></Grid>
           <Grid size={{ xs: 6, md: 2 }}><TextField select fullWidth size="small" label="MPI ranks" value={ranks} onChange={(e) => setRanks(e.target.value)}>{Array.from({ length: Math.max(cores, 4) }, (_, i) => i + 1).map((v) => <MenuItem key={v} value={v}>{v}{v > cores ? ' (oversubscribed)' : ''}</MenuItem>)}</TextField></Grid>
           <Grid size={{ xs: 6, md: 1 }}><TextField select fullWidth size="small" label="Threads" value={threads} onChange={(e) => setThreads(e.target.value)}>{[1, 2, 4].map((v) => <MenuItem key={v} value={v}>{v}</MenuItem>)}</TextField></Grid>
-          <Grid size={{ xs: 12, md: 2 }}><Button fullWidth variant="contained" startIcon={<PlayArrowIcon />} disabled={!docId || !!active} onClick={start}>Run</Button></Grid>
+          <Grid size={{ xs: 12, md: 2 }}><Button fullWidth variant="contained" startIcon={<PlayArrowIcon />} disabled={!docId || !!active || !info?.mpi_available} onClick={start}>Run</Button></Grid>
         </Grid>
         {ranks * threads > cores && <Alert severity="warning" sx={{ mt: 2 }}>{ranks * threads} workers on {cores} cores: they will share CPUs, so expect lower efficiency.</Alert>}
         {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}

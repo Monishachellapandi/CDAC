@@ -1,16 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import { Alert, Box, Button, Card, CardActions, CardContent, Chip, Grid, Stack, Typography } from '@mui/material'
 import SmartToyIcon from '@mui/icons-material/SmartToy'
 import AddIcon from '@mui/icons-material/Add'
 import api from '../api.js'
-import { IconBox } from '../components/ui.jsx'
+import { IconBox, TrainingStatusChip } from '../components/ui.jsx'
 
 const PRIORITY = ['Low', 'Normal', 'High']
 
 export default function Agents() {
   const [agents, setAgents] = useState(null)
-  useEffect(() => { api.get('/api/agents').then((r) => setAgents(r.data)) }, [])
+  const load = useCallback(() => api.get('/api/agents').then((r) => setAgents(r.data)), [])
+  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    if (!agents?.some((agent) => agent.training_status === 'training')) return undefined
+    const timer = setInterval(load, 2000)
+    return () => clearInterval(timer)
+  }, [agents, load])
 
   return (
     <Box data-tour="agents">
@@ -32,6 +38,7 @@ export default function Agents() {
                 </Box>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 2, minHeight: 40 }}>{a.description || 'No description'}</Typography>
                 <Stack direction="row" sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
+                  <TrainingStatusChip status={a.training_status} pendingDocuments={a.pending_documents} />
                   <Chip size="small" label={`${a.ready_documents}/${a.document_count} docs ready`} color={a.ready_documents ? 'success' : 'default'} />
                   <Chip size="small" label={`${a.vectors} vectors`} />
                   <Chip size="small" label={`${a.schedule_count} calls`} />

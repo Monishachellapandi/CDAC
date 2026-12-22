@@ -5,7 +5,9 @@ import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db import SessionLocal
 from app.main import app
+from app.models import Document
 
 
 @pytest.fixture(scope="module")
@@ -61,6 +63,38 @@ def test_unsupported_upload_rejected(client):
     agent_id = client.post("/api/agents", json={"name": "B", "company_name": "C"}).json()["id"]
     r = client.post(f"/api/agents/{agent_id}/documents", files=[("files", ("x.exe", b"bin", "application/octet-stream"))])
     assert r.status_code == 400
+
+
+def test_agent_training_status_tracks_document_processing(client):
+    agent_id = client.post("/api/agents", json={"name": "Training status", "company_name": "Acme"}).json()["id"]
+    agent = client.get(f"/api/agents/{agent_id}").json()
+    assert agent["training_status"] == "not_started"
+
+    with SessionLocal() as db:
+        db.add(Document(agent_id=agent_id, filename="guide.pdf", path="guide.pdf", status="processing"))
+        db.commit()
+
+    agent = client.get(f"/api/agents/{agent_id}").json()
+    assert agent["training_status"] == "training"
+    assert agent["pending_documents"] == 1
+
+    with SessionLocal() as db:
+        document = db.query(Document).filter(Document.agent_id == agent_id).one()
+        document.status = "ready"
+        db.commit()
+
+    agent = client.get(f"/api/agents/{agent_id}").json()
+    assert agent["training_status"] == "ready"
+    assert agent["pending_documents"] == 0
+
+
+def test_scheduler_status_reports_measured_host_usage(client):
+    response = client.get("/api/scheduler")
+    assert response.status_code == 200
+    usage = response.json()["host_usage"]
+    assert 0 <= usage["cpu_percent"] <= 100
+    assert 0 <= usage["memory_percent"] <= 100
+    assert usage["backend_memory_mb"] > 0
 
 
 def test_schedule_requires_consent_and_calling_hours(client):

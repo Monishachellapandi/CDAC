@@ -1,4 +1,3 @@
-"""Twilio voice webhooks: TwiML for AI phone conversations (outbound and inbound)."""
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from twilio.request_validator import RequestValidator
