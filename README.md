@@ -62,7 +62,7 @@ flowchart LR
   API --> DB
 ```
 
-**Workflows (from the project document)**
+**Workflows**
 
 - Knowledge preparation: Document Upload → Text Extraction → Chunking → Embedding Generation → Vector Database
 - Customer interaction: Customer → Text/Voice Input → RAG Retrieval → LLM → Text/Voice Response
